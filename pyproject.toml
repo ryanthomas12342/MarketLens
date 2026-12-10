@@ -1,0 +1,53 @@
+[project]
+name = "marketlens"
+version = "0.1.0"
+description = "Indian financial markets research platform: code calculates, pipelines validate, Claude interprets."
+readme = "README.md"
+authors = [
+    { name = "ryanthomas12342", email = "135826657+ryanthomas12342@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+marketlens = "marketlens:main"
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+# ---------------------------------------------------------------- Ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Rule families (each letter prefix is a family of checks):
+#   E/W pycodestyle style, F pyflakes (unused imports/vars), I import sorting,
+#   B bugbear (likely bugs), UP modernise syntax, SIM simplifications,
+#   C4 comprehensions, RUF ruff-specific, S bandit-style security checks.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest tests rely on plain `assert`, which the security rule S101 flags.
+"tests/**" = ["S101"]
+
+# ---------------------------------------------------------------- Mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true            # every function needs type hints; no implicit Any
+files = ["src", "tests"]
+
+# -------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

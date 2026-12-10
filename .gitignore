@@ -1,0 +1,30 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tool caches (regenerated automatically)
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets: API keys and database passwords live in .env and are never committed.
+# .env.example (placeholder values only) is the one exception.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Downloaded and personal data stays on this machine
+data/
+*.pdf
+
+# Local editor and Claude Code settings
+.claude/settings.local.json
