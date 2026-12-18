@@ -22,6 +22,9 @@ Explain, design, get approval, implement, test, review, document.
   expected result, acceptance criteria. Wait for approval.
 - After a milestone: summarise what was learned and ask 3-5 questions. Update LEARNING_LOG.md and
   FINANCE_NOTES.md.
+- After every milestone, also give a "How to run it" walkthrough: the exact commands, what each
+  one does internally, what output to expect, and how the pieces so far fit together end to end.
+  Run the application for real as part of testing, not only the unit tests.
 - Show real command output. If something fails, explain the diagnosis before fixing it.
 - Ask before a major architecture change. Record decisions in DECISIONS.md.
 
