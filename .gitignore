@@ -28,3 +28,10 @@ data/
 
 # Local editor and Claude Code settings
 .claude/settings.local.json
+
+# dbt generated output
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+dbt/.user.yml

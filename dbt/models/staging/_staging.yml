@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: stg_nav
+    description: Cleaned NAV rows with plan and option classified.
+    columns:
+      - name: nav_key
+        description: Hash of scheme_code and nav_date. dbt has no built-in "unique pair" test.
+        data_tests: [unique, not_null]
+      - name: plan_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Direct, Regular, Unknown]
+      - name: option_class
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Growth, IDCW, Other, Unknown]
+
+# Unit test: fake input rows, expected output checked by hand.
+unit_tests:
+  - name: classify_plan_and_option
+    model: stg_nav
+    given:
+      - input: source('raw', 'nav')
+        rows:
+          - {scheme_code: 1, nav_date: "2026-12-10", plan: Direct Plan, option: Growth Option}
+          - {scheme_code: 2, nav_date: "2026-12-10", plan: Regular Plan, option: Monthly IDCW}
+          - {scheme_code: 3, nav_date: "2026-12-10", plan: null, option: Income Distribution cum capital withdrawal option}
+          - {scheme_code: 4, nav_date: "2026-12-10", plan: null, option: null}
+          - {scheme_code: 5, nav_date: "2026-12-10", plan: Regular Plan, option: Unclaimed Dividend-Growth Option}
+          - {scheme_code: 6, nav_date: "2026-12-10", plan: Direct Plan, option: Institutional Plan Bonus Option}
+          - {scheme_code: 7, nav_date: "2026-12-10", plan: Direct Plan, option: GROWTH}
+          - {scheme_code: 8, nav_date: "2026-12-10", plan: Regular Plan, option: Dividend Payout}
+    expect:
+      rows:
+        - {scheme_code: 1, plan_type: Direct, option_class: Growth}
+        - {scheme_code: 2, plan_type: Regular, option_class: IDCW}
+        - {scheme_code: 3, plan_type: Unknown, option_class: IDCW}
+        - {scheme_code: 4, plan_type: Unknown, option_class: Unknown}
+        - {scheme_code: 5, plan_type: Regular, option_class: Other}
+        - {scheme_code: 6, plan_type: Direct, option_class: Other}
+        - {scheme_code: 7, plan_type: Direct, option_class: Growth}
+        - {scheme_code: 8, plan_type: Regular, option_class: IDCW}

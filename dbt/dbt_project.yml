@@ -1,0 +1,17 @@
+name: marketlens
+version: "1.0"
+profile: marketlens  # which entry in profiles.yml to use
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target  # compiled SQL and results (git-ignored)
+
+models:
+  marketlens:
+    staging:
+      +materialized: view   # no stored copy; always reflects raw
+      +schema: staging
+    marts:
+      +materialized: table  # stored, fast to query
+      +schema: marts

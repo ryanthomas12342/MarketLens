@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: dim_scheme
+    description: One row per AMFI scheme code, with plan and option classified.
+    columns:
+      - name: scheme_code
+        data_tests: [unique, not_null]
+      - name: scheme_name
+        data_tests: [not_null]
+      - name: amc
+        data_tests: [not_null]
+      - name: is_recently_priced
+        data_tests: [not_null]
+
+  - name: fct_nav_daily
+    description: One NAV per scheme per date.
+    columns:
+      - name: nav_key
+        data_tests: [unique, not_null]
+      - name: scheme_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_scheme')
+                field: scheme_code
+      - name: nav
+        data_tests: [not_null]
+      - name: file_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: source('raw', 'amfi_file')
+                field: id
