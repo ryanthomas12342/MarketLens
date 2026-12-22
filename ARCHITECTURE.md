@@ -1,6 +1,7 @@
 # Architecture
 
-This describes the **target design**. Only the project skeleton exists so far.
+This describes the **target design**. Built so far: AMFI download, validation and load into
+`raw`, and dbt models `stg_nav`, `dim_scheme` and `fct_nav_daily`. Everything else below is planned.
 
 ## Shape: a modular monolith
 
