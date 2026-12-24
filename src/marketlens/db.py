@@ -67,6 +67,27 @@ class Nav(Base):
     file_id: Mapped[int] = mapped_column(ForeignKey(AmfiFile.id))
 
 
+class NavHistory(Base):
+    """One scheme's NAV on one date, from AMFI's per-scheme history API.
+
+    A separate table from `nav` because that feed carries different fields (no category, no
+    ISINs, but a publication time). Each raw table mirrors exactly what its source provides.
+    """
+
+    __tablename__ = "nav_history"
+    __table_args__ = (CheckConstraint("nav > 0", name="nav_positive"),)
+
+    scheme_code: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    nav_date: Mapped[date] = mapped_column(primary_key=True)
+    nav: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    mf_name: Mapped[str] = mapped_column(Text)
+    scheme_name: Mapped[str] = mapped_column(Text)
+    plan: Mapped[str | None] = mapped_column(Text)
+    option: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    file_id: Mapped[int] = mapped_column(ForeignKey(AmfiFile.id))
+
+
 class AmfiRejectedRow(Base):
     """A row we refused, with the reason."""
 
