@@ -7,6 +7,8 @@ models:
       - name: nav_key
         description: Hash of scheme_code and nav_date. dbt has no built-in "unique pair" test.
         data_tests: [unique, not_null]
+      - name: category_clean
+        description: category with the Open/Close Ended wrapper removed and spelling variants unified.
       - name: plan_type
         data_tests:
           - accepted_values:
@@ -17,6 +19,14 @@ models:
           - accepted_values:
               arguments:
                 values: [Growth, IDCW, Other, Unknown]
+
+  - name: stg_nav_history
+    description: "NAVs from the history API. No category or ISINs, because that feed does not carry them."
+    columns:
+      - name: nav_key
+        data_tests: [unique, not_null]
+      - name: nav
+        data_tests: [not_null]
 
 # Unit test: fake input rows, expected output checked by hand.
 unit_tests:
@@ -43,3 +53,23 @@ unit_tests:
         - {scheme_code: 6, plan_type: Direct, option_class: Other}
         - {scheme_code: 7, plan_type: Direct, option_class: Growth}
         - {scheme_code: 8, plan_type: Regular, option_class: IDCW}
+
+  - name: clean_category_spellings
+    model: stg_nav
+    given:
+      - input: source('raw', 'nav')
+        rows:
+          - {scheme_code: 1, nav_date: "2026-12-10", category: "Open Ended Schemes(Equity Scheme - Large Cap Fund)"}
+          - {scheme_code: 2, nav_date: "2026-12-10", category: "Open Ended Schemes(Equity Schemes - Large Cap Fund)"}
+          - {scheme_code: 3, nav_date: "2026-12-10", category: "Open Ended Schemes(Debt Scheme - Liquid Fund)"}
+          - {scheme_code: 4, nav_date: "2026-12-10", category: "Open Ended Schemes(Income/Debt Oriented Schemes - Liquid Fund)"}
+          - {scheme_code: 5, nav_date: "2026-12-10", category: "Close Ended Schemes(Income)"}
+          - {scheme_code: 6, nav_date: "2026-12-10", category: "Open Ended Schemes(Hybrid Schemes - Arbitrage Fund)"}
+    expect:
+      rows:
+        - {scheme_code: 1, category_clean: "Equity Scheme - Large Cap Fund"}
+        - {scheme_code: 2, category_clean: "Equity Scheme - Large Cap Fund"}
+        - {scheme_code: 3, category_clean: "Debt Scheme - Liquid Fund"}
+        - {scheme_code: 4, category_clean: "Debt Scheme - Liquid Fund"}
+        - {scheme_code: 5, category_clean: "Income"}
+        - {scheme_code: 6, category_clean: "Hybrid Scheme - Arbitrage Fund"}

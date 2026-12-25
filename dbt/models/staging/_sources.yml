@@ -15,8 +15,18 @@ sources:
           - name: nav
             data_tests: [not_null]
 
+      - name: nav_history
+        description: One NAV per scheme per date from AMFI's per-scheme history API, as received.
+        columns:
+          - name: scheme_code
+            data_tests: [not_null]
+          - name: nav_date
+            data_tests: [not_null]
+          - name: nav
+            data_tests: [not_null]
+
       - name: amfi_file
-        description: One row per downloaded AMFI file (provenance).
+        description: One row per downloaded AMFI file or history fetch (provenance).
         config:
           loaded_at_field: fetched_at
           freshness:
