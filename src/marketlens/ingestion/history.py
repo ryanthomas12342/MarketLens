@@ -1,12 +1,14 @@
 """NAV history for one scheme, from AMFI's own per-scheme API (the one its NAV history page uses).
 
 python -m marketlens.ingestion.history CODE FROM TO     # dates as YYYY-MM-DD
+python -m marketlens.ingestion.history watchlist        # every scheme in config/watchlist.csv
 
 Rules we follow with this undocumented endpoint: one scheme at a time, a pause between requests,
 windows of at most one year (the largest size we have tested), past windows fetched only once,
 and the raw response saved unchanged before anything else happens.
 """
 
+import csv
 import hashlib
 import json
 import sys
@@ -29,6 +31,8 @@ from marketlens.ingestion.amfi import MAX_DAYS_AHEAD, RejectedRow
 
 HISTORY_URL = "https://www.amfiindia.com/api/nav-history"
 RAW_DIR = Path("data/raw/amfi_history")
+WATCHLIST = Path("config/watchlist.csv")
+DEFAULT_START = date(2021, 12, 26)  # five 365-day windows end exactly on 2026-12-24
 USER_AGENT = "MarketLens-learning-project/0.1"  # says what we are, without personal details
 MAX_WINDOW_DAYS = 365  # tested: 19-Dec-2025 to 18-Dec-2026 returned 250 records in one request
 PAUSE_SECONDS = 2.0
@@ -366,19 +370,107 @@ def backfill_scheme(
     return outcomes
 
 
-def run(arguments: list[str]) -> None:
-    if len(arguments) != 3:
-        raise SystemExit("usage: python -m marketlens.ingestion.history CODE FROM TO")
-    scheme_code = int(arguments[0])
-    start, end = date.fromisoformat(arguments[1]), date.fromisoformat(arguments[2])
-    engine = create_engine(database_url())
-    for outcome in backfill_scheme(
-        engine, scheme_code, start, end, today=datetime.now().astimezone().date()
-    ):
+@dataclass(frozen=True)
+class WatchlistEntry:
+    scheme_code: int
+    scheme_name: str
+    reason: str
+
+
+def read_watchlist(path: Path = WATCHLIST) -> list[WatchlistEntry]:
+    """Read the watchlist CSV. A malformed file is an error, never a silent skip."""
+    with path.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != ["scheme_code", "scheme_name", "reason"]:
+            raise ValueError(f"{path}: header must be scheme_code,scheme_name,reason")
+        entries = []
+        for line_number, row in enumerate(reader, start=2):
+            try:
+                entries.append(
+                    WatchlistEntry(int(row["scheme_code"]), row["scheme_name"], row["reason"])
+                )
+            except (ValueError, TypeError) as error:
+                raise ValueError(f"{path} line {line_number}: bad scheme_code") from error
+    codes = [entry.scheme_code for entry in entries]
+    if len(codes) != len(set(codes)):
+        raise ValueError(f"{path}: duplicate scheme_code")
+    return entries
+
+
+@dataclass(frozen=True)
+class SchemeBackfill:
+    entry: WatchlistEntry
+    outcomes: list[WindowOutcome]
+    error: str | None = None
+
+
+def backfill_watchlist(
+    engine: Engine,
+    entries: list[WatchlistEntry],
+    start: date,
+    end: date,
+    *,
+    today: date,
+    fetch: Callable[[str], bytes] = fetch_history,
+    sleep: Callable[[float], None] = time.sleep,
+    raw_dir: Path = RAW_DIR,
+) -> list[SchemeBackfill]:
+    """Backfill every scheme. One scheme failing is reported and the rest carry on; windows
+    already loaded stay loaded, and a re-run resumes where it stopped."""
+    results = []
+    for entry in entries:
+        try:
+            outcomes = backfill_scheme(
+                engine,
+                entry.scheme_code,
+                start,
+                end,
+                today=today,
+                fetch=fetch,
+                sleep=sleep,
+                raw_dir=raw_dir,
+            )
+            results.append(SchemeBackfill(entry, outcomes))
+        except (httpx.HTTPError, ValueError) as error:
+            results.append(SchemeBackfill(entry, [], error=f"{type(error).__name__}: {error}"))
+    return results
+
+
+def _print_outcomes(outcomes: list[WindowOutcome]) -> None:
+    for outcome in outcomes:
         print(
-            f"{outcome.from_date} .. {outcome.to_date}: {outcome.status}"
+            f"  {outcome.from_date} .. {outcome.to_date}: {outcome.status}"
             f"  accepted={outcome.accepted} rejected={outcome.rejected}"
         )
+
+
+def run(arguments: list[str]) -> None:
+    engine = create_engine(database_url())
+    today = datetime.now().astimezone().date()
+
+    if arguments[:1] == ["watchlist"]:
+        start = date.fromisoformat(arguments[1]) if len(arguments) > 1 else DEFAULT_START
+        end = date.fromisoformat(arguments[2]) if len(arguments) > 2 else today - timedelta(days=1)
+        failed = 0
+        for result in backfill_watchlist(engine, read_watchlist(), start, end, today=today):
+            print(f"{result.entry.scheme_code} {result.entry.scheme_name}")
+            if result.error:
+                failed += 1
+                print(f"  FAILED: {result.error}")
+            else:
+                _print_outcomes(result.outcomes)
+        if failed:
+            raise SystemExit(f"{failed} scheme(s) failed; run again to resume")
+        return
+
+    if len(arguments) != 3:
+        raise SystemExit(
+            "usage: python -m marketlens.ingestion.history CODE FROM TO\n"
+            "       python -m marketlens.ingestion.history watchlist [FROM TO]"
+        )
+    scheme_code = int(arguments[0])
+    start, end = date.fromisoformat(arguments[1]), date.fromisoformat(arguments[2])
+    _print_outcomes(backfill_scheme(engine, scheme_code, start, end, today=today))
 
 
 if __name__ == "__main__":

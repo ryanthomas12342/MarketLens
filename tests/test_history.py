@@ -4,6 +4,7 @@ import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from marketlens.ingestion.history import (
     MAX_WINDOW_DAYS,
     history_url,
     parse_history,
+    read_watchlist,
     windows,
 )
 
@@ -167,3 +169,31 @@ def test_long_range_splits_without_gaps_or_overlaps() -> None:
 def test_end_before_start_is_an_error() -> None:
     with pytest.raises(ValueError, match="before start"):
         windows(date(2026, 2, 1), date(2026, 1, 1))
+
+
+def test_watchlist_reader_accepts_a_valid_file(tmp_path: Path) -> None:
+    path = tmp_path / "w.csv"
+    path.write_text("scheme_code,scheme_name,reason\n1,Fund A,why\n2,Fund B,because\n")
+    entries = read_watchlist(path)
+    assert [(e.scheme_code, e.scheme_name) for e in entries] == [(1, "Fund A"), (2, "Fund B")]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("code,name,why\n1,A,x\n", "header must be"),
+        ("scheme_code,scheme_name,reason\nabc,A,x\n", "line 2: bad scheme_code"),
+        ("scheme_code,scheme_name,reason\n1,A,x\n1,B,y\n", "duplicate scheme_code"),
+    ],
+)
+def test_watchlist_reader_rejects_bad_files(tmp_path: Path, text: str, message: str) -> None:
+    path = tmp_path / "w.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        read_watchlist(path)
+
+
+def test_the_committed_watchlist_is_valid() -> None:
+    entries = read_watchlist()
+    assert len(entries) == 12
+    assert 149373 in {e.scheme_code for e in entries}

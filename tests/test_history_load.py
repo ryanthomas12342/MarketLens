@@ -11,7 +11,9 @@ import pytest
 from sqlalchemy import Engine, Row, text
 
 from marketlens.ingestion.history import (
+    WatchlistEntry,
     backfill_scheme,
+    backfill_watchlist,
     fetch_and_load_window,
     history_url,
 )
@@ -227,3 +229,34 @@ def test_backfill_splits_windows_and_pauses_only_after_real_requests(
     assert [o.status for o in again] == ["cached", "cached"]
     assert len(fetch.urls) == 2  # no new network calls
     assert len(pauses) == 2  # and no new pauses
+
+
+def test_one_failing_scheme_does_not_stop_the_others(engine: Engine, tmp_path: Path) -> None:
+    entries = [
+        WatchlistEntry(CODE, "Good Fund", "test"),
+        WatchlistEntry(CODE + 1, "Broken Fund", "test"),
+        WatchlistEntry(CODE + 2, "Another Good Fund", "test"),
+    ]
+
+    def fetch(url: str) -> bytes:
+        if f"sd_id={CODE + 1}" in url:
+            return b'{"oops": true}'  # a response whose shape we do not recognise
+        # Like the real API, each response mentions its own request, so no two are identical.
+        return FakeFetch(body(("2026-12-01", "10.5")), echo_url=True)(url)
+
+    results = backfill_watchlist(
+        engine,
+        entries,
+        FROM,
+        TO,
+        today=PAST,
+        fetch=fetch,
+        sleep=lambda _: None,
+        raw_dir=tmp_path,
+    )
+
+    assert [r.error is None for r in results] == [True, False, True]
+    assert results[1].error is not None
+    assert "unexpected history response shape" in results[1].error
+    loaded = query(engine, "SELECT DISTINCT scheme_code FROM raw.nav_history ORDER BY 1")
+    assert [r.scheme_code for r in loaded] == [CODE, CODE + 2]
