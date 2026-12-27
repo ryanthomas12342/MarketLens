@@ -16,6 +16,18 @@ select
     scheme_name,
     amc,
     category,
+    {#
+      category_clean: AMFI spells the same category differently over time ("Equity Scheme -" vs
+      "Equity Schemes -", "Debt Scheme -" vs "Income/Debt Oriented Schemes -"). Strip the
+      "Open Ended Schemes(...)" wrapper and unify those two. Other differences remain visible.
+    #}
+    regexp_replace(
+        regexp_replace(
+            regexp_replace(category, '^(Open|Close|Interval) Ended Schemes\((.*)\)$', '\2'),
+            '^Income/Debt Oriented Schemes', 'Debt Scheme'
+        ),
+        '^(\w+) Schemes - ', '\1 Scheme - '
+    ) as category_clean,
     isin_payout_or_growth,
     isin_reinvestment,
     case

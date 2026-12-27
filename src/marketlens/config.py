@@ -20,7 +20,8 @@ def database_url(database: str | None = None) -> URL:
             "postgresql+psycopg",
             username=os.environ["POSTGRES_USER"],
             password=os.environ["POSTGRES_PASSWORD"],
-            host="127.0.0.1",
+            # Inside Docker Compose the database is the service "postgres", not this machine.
+            host=os.environ.get("POSTGRES_HOST", "127.0.0.1"),
             port=int(os.environ["POSTGRES_PORT"]),
             database=database or os.environ["POSTGRES_DB"],
         )

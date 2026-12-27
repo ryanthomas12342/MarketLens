@@ -27,9 +27,31 @@ models:
                 field: scheme_code
       - name: nav
         data_tests: [not_null]
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [daily_file, history_api]
       - name: file_id
         data_tests:
           - relationships:
               arguments:
                 to: source('raw', 'amfi_file')
                 field: id
+
+unit_tests:
+  - name: daily_file_wins_and_history_fills_the_rest
+    model: fct_nav_daily
+    given:
+      - input: ref('stg_nav')
+        rows:
+          - {nav_key: a, scheme_code: 1, nav_date: "2026-12-10", nav: 10.5, file_id: 1}
+      - input: ref('stg_nav_history')
+        rows:
+          - {nav_key: a, scheme_code: 1, nav_date: "2026-12-10", nav: 10.5, file_id: 2}
+          - {nav_key: b, scheme_code: 1, nav_date: "2026-12-09", nav: 10.25, file_id: 2}
+    expect:
+      rows:
+        - {nav_key: a, scheme_code: 1, nav_date: "2026-12-10", nav: 10.5, source: daily_file, file_id: 1}
+        - {nav_key: b, scheme_code: 1, nav_date: "2026-12-09", nav: 10.25, source: history_api, file_id: 2}

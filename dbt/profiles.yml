@@ -5,7 +5,7 @@ marketlens:
   outputs:
     dev:
       type: postgres
-      host: 127.0.0.1
+      host: "{{ env_var('POSTGRES_HOST', '127.0.0.1') }}"  # "postgres" inside Docker Compose
       port: "{{ env_var('POSTGRES_PORT') | as_number }}"
       user: "{{ env_var('POSTGRES_USER') }}"
       password: "{{ env_var('POSTGRES_PASSWORD') }}"

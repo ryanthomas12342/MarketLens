@@ -1,7 +1,9 @@
 {#
   One row per scheme code (one specific variant of a fund, e.g. "Direct Plan, Growth").
-  Descriptive columns come from the scheme's most recent NAV row. We only have a few days of
-  history, so we cannot yet tell whether names change over time.
+  Descriptive columns (name, AMC, category, ISINs, plan, option) come from the scheme's most
+  recent *daily-file* row, because only that feed carries them. The date range and observation
+  count cover both feeds, via fct_nav_daily. Applying today's category to old history assumes the
+  scheme was in that category then (see DECISIONS 014).
 
   is_recently_priced only says the scheme has a NAV within 7 days of the newest date in our
   data. It does NOT say the scheme is open for investment.
@@ -12,6 +14,7 @@ with latest as (
         scheme_name,
         amc,
         category,
+        category_clean,
         isin_payout_or_growth,
         isin_reinvestment,
         plan_type,
@@ -28,12 +31,12 @@ stats as (
         min(nav_date) as first_nav_date,
         max(nav_date) as last_nav_date,
         count(*) as nav_observations
-    from {{ ref('stg_nav') }}
+    from {{ ref('fct_nav_daily') }}
     group by scheme_code
 ),
 
 newest as (
-    select max(nav_date) as newest_nav_date_in_data from {{ ref('stg_nav') }}
+    select max(nav_date) as newest_nav_date_in_data from {{ ref('fct_nav_daily') }}
 )
 
 select

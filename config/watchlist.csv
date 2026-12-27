@@ -1,0 +1,13 @@
+scheme_code,scheme_name,reason
+149373,Axis Nifty 50 Index Fund,Index fund
+119063,HDFC Nifty 50 Index Fund,Same index as Axis: tracking difference and overlap
+119018,HDFC Large Cap Fund,Active large cap
+119598,SBI Large Cap Fund,Second large cap for overlap
+118955,HDFC Flexi Cap Fund,Flexi cap
+119718,SBI Flexicap Fund,Second flexi cap for overlap
+120505,Axis Midcap Fund,Mid cap
+118778,Nippon India Small Cap Fund,Small cap with high volatility
+130503,HDFC Small Cap Fund,Second small cap
+118968,HDFC Balanced Advantage Fund,Hybrid
+119016,HDFC Short Term Fund,Debt with low volatility
+119091,HDFC Liquid Fund,Liquid; exercises the NAV-dated-ahead rule
