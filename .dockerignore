@@ -1,0 +1,9 @@
+# Keep secrets, personal data and local environments out of every image build.
+.env
+.env.*
+data/
+.venv/
+.git/
+dbt/target/
+dbt/logs/
+**/__pycache__/

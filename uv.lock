@@ -756,8 +756,10 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
-dev = [
+dbt = [
     { name = "dbt-postgres" },
+]
+dev = [
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -774,8 +776,8 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+dbt = [{ name = "dbt-postgres", specifier = ">=1.11.0" }]
 dev = [
-    { name = "dbt-postgres", specifier = ">=1.11.0" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },

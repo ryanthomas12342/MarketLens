@@ -1,5 +1,48 @@
-# Local services for MarketLens. Start with: docker compose up -d
+# Local services for MarketLens.
+#   docker compose up -d                    Postgres only
+#   docker compose --profile airflow up -d  Postgres plus the Airflow scheduler and UI
 name: marketlens  # prefix for containers and volumes, so they cannot clash with other projects
+
+# Settings shared by every Airflow service (a YAML anchor, merged in below with <<: *airflow).
+x-airflow: &airflow
+  build:
+    context: .
+    dockerfile: docker/airflow/Dockerfile
+  image: marketlens-airflow:3.4.1
+  profiles: [airflow]  # not started by a plain `docker compose up`
+  environment: &airflow-env
+    # Airflow itself. LocalExecutor runs tasks as subprocesses of the scheduler:
+    # no Redis, no separate workers.
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    # Airflow's bookkeeping lives in its own database "airflow", never in "marketlens".
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"  # nothing runs until you unpause it
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Kolkata
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?set AIRFLOW_JWT_SECRET in .env}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    TZ: Asia/Kolkata  # our loader takes "today" from the local clock
+    # MarketLens's code, run by the tasks, reaches Postgres by service name on its inner port.
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    POSTGRES_DB: ${POSTGRES_DB}
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+    - ./src:/opt/marketlens/src:ro
+    - ./config:/opt/marketlens/config:ro
+    - ./dbt:/opt/marketlens/dbt          # dbt writes target/ and logs/ here
+    - ./data:/opt/marketlens/data        # raw downloads, as when run by hand
+    - airflow-logs:/opt/airflow/logs
+  restart: unless-stopped  # comes back with Docker, until you stop it yourself
+  depends_on: &airflow-depends
+    postgres:
+      condition: service_healthy
+    airflow-init:
+      condition: service_completed_successfully
 
 services:
   postgres:
@@ -18,5 +61,77 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-off: create the "airflow" database if it is missing. Runs and exits.
+  airflow-db:
+    image: postgres:17
+    profiles: [airflow]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    command:
+      - sh
+      - -c
+      - >-
+        echo "SELECT 'CREATE DATABASE airflow'
+        WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'airflow')\gexec"
+        | psql -v ON_ERROR_STOP=1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-off: upgrade Airflow's tables and create the admin login. Runs and exits.
+  airflow-init:
+    <<: *airflow
+    entrypoint: /bin/bash
+    command: ["-c", "/entrypoint airflow version"]
+    environment:
+      <<: *airflow-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:?set AIRFLOW_ADMIN_USER in .env}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?set AIRFLOW_ADMIN_PASSWORD in .env}
+    restart: "no"
+    depends_on:
+      airflow-db:
+        condition: service_completed_successfully
+
+  # The UI and REST API. Port 8081 on this machine, because 8080 is taken.
+  airflow-apiserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "127.0.0.1:8081:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Decides what should run when, and (with LocalExecutor) runs it.
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Reads the files in dags/ and stores the parsed DAGs for the others.
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
 volumes:
   pgdata:
+  airflow-logs:
