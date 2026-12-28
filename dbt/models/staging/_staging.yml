@@ -28,6 +28,18 @@ models:
       - name: nav
         data_tests: [not_null]
 
+  - name: stg_history_fetch
+    description: One row per loaded history request, with the scheme and dates asked for.
+    columns:
+      - name: file_id
+        data_tests: [unique, not_null]
+      - name: scheme_code
+        data_tests: [not_null]
+      - name: from_date
+        data_tests: [not_null]
+      - name: to_date
+        data_tests: [not_null]
+
 # Unit test: fake input rows, expected output checked by hand.
 unit_tests:
   - name: classify_plan_and_option
@@ -73,3 +85,14 @@ unit_tests:
         - {scheme_code: 4, category_clean: "Debt Scheme - Liquid Fund"}
         - {scheme_code: 5, category_clean: "Income"}
         - {scheme_code: 6, category_clean: "Hybrid Scheme - Arbitrage Fund"}
+
+  - name: history_request_is_read_from_its_url
+    model: stg_history_fetch
+    given:
+      - input: source('raw', 'amfi_file')
+        rows:
+          - {id: 1, source_url: "https://example.test/api/nav-history?query_type=historical_period&from_date=2026-12-01&to_date=2026-12-10&sd_id=100001", fetched_at: "2026-12-10 19:00:00+00", rejected_count: 0}
+          - {id: 2, source_url: "https://example.test/spages/NAVAll.txt", fetched_at: "2026-12-10 19:00:00+00", rejected_count: 0}
+    expect:
+      rows:  # 19:00 UTC is 00:30 the next day in India; the daily file is not a history request
+        - {file_id: 1, scheme_code: 100001, from_date: "2026-12-01", to_date: "2026-12-10", fetched_on: "2026-12-11", rejected_count: 0}
