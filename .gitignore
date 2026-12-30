@@ -26,6 +26,11 @@ wheels/
 data/
 *.pdf
 
+# Notes stay local by default. Only these two Markdown files are published.
+*.md
+!ARCHITECTURE.md
+!CLAUDE.md
+
 # Local editor and Claude Code settings
 .claude/settings.local.json
 
