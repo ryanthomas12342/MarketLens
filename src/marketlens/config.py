@@ -27,3 +27,16 @@ def database_url(database: str | None = None) -> URL:
         )
     except KeyError as missing:
         raise RuntimeError(f"Missing setting {missing}. Copy .env.example to .env.") from None
+
+
+def cas_folio_key() -> bytes:
+    """The secret used to hash folio numbers, so the database never holds one.
+
+    Without the key a hash cannot be reversed by trying numbers; with it, you can check whether a
+    given folio matches. Keep it in .env and do not change it: new hashes would not match old ones.
+    """
+    load_dotenv(PROJECT_ROOT / ".env")
+    value = os.environ.get("CAS_FOLIO_KEY", "")
+    if len(value) < 32:
+        raise RuntimeError("Missing or short CAS_FOLIO_KEY (32+ characters). See .env.example.")
+    return value.encode()
