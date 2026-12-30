@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "casparser>=1.5.1",
     "httpx>=0.29.0",
     "psycopg[binary]>=3.3.10",
     "python-dotenv>=1.2.4",
@@ -59,6 +60,10 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "S"]
 python_version = "3.12"
 strict = true            # every function needs type hints; no implicit Any
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["casparser", "casparser.*"]
+ignore_missing_imports = true  # the library ships no type information
 
 # -------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

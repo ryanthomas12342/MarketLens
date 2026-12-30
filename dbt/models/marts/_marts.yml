@@ -40,7 +40,93 @@ models:
                 to: source('raw', 'amfi_file')
                 field: id
 
+  - name: fct_transaction
+    description: Your transactions from the newest CAS import, linked to AMFI schemes by ISIN.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: tx_date
+        data_tests: [not_null]
+      - name: tx_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [PURCHASE, PURCHASE_SIP, REDEMPTION, SWITCH_IN, SWITCH_IN_MERGER, SWITCH_OUT,
+                         SWITCH_OUT_MERGER, DIVIDEND_REINVEST, DIVIDEND_PAYOUT, STT_TAX,
+                         STAMP_DUTY_TAX, TDS_TAX]
+      - name: amount
+        data_tests: [not_null]
+      - name: scheme_code
+        description: NULL where the ISIN is missing or no longer in AMFI's file.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_scheme')
+                field: scheme_code
+
+  - name: cas_scheme_check
+    description: Statement NAV against AMFI NAV for each scheme in the newest import.
+    columns:
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [match, mismatch, no_amfi_nav, unmapped]
+
 unit_tests:
+  - name: newest_import_wins_and_isin_maps_to_a_scheme
+    model: fct_transaction
+    given:
+      - input: ref('stg_cas_transaction')
+        rows:
+          # an older import and a newer one (later period end): only the newer is kept
+          - {transaction_id: 1, import_id: 1, imported_at: "2026-12-01 00:00:00+00", period_to: "2026-11-30", isin: INF000A00000, row_number: 1, tx_type: PURCHASE, amount: 1000}
+          - {transaction_id: 2, import_id: 2, imported_at: "2026-12-20 00:00:00+00", period_to: "2026-12-19", isin: INF000A00000, row_number: 1, tx_type: PURCHASE, amount: 1000}
+          - {transaction_id: 3, import_id: 2, imported_at: "2026-12-20 00:00:00+00", period_to: "2026-12-19", isin: INF000A00000, row_number: 2, tx_type: REDEMPTION, amount: 400}
+          # an ISIN AMFI does not list, and a missing ISIN: both are kept, unmapped
+          - {transaction_id: 4, import_id: 2, imported_at: "2026-12-20 00:00:00+00", period_to: "2026-12-19", isin: INF000Z99999, row_number: 1, tx_type: PURCHASE, amount: 50}
+          - {transaction_id: 5, import_id: 2, imported_at: "2026-12-20 00:00:00+00", period_to: "2026-12-19", isin: null, row_number: 1, tx_type: PURCHASE, amount: 60}
+      - input: ref('dim_scheme')
+        rows:
+          - {scheme_code: 100001, isin_payout_or_growth: INF000A00000, isin_reinvestment: null}
+          - {scheme_code: 100002, isin_payout_or_growth: INF000B00000, isin_reinvestment: INF000C00000}
+    expect:
+      rows:
+        - {transaction_id: 2, import_id: 2, isin: INF000A00000, scheme_code: 100001, row_number: 1, tx_type: PURCHASE, amount: 1000}
+        - {transaction_id: 3, import_id: 2, isin: INF000A00000, scheme_code: 100001, row_number: 2, tx_type: REDEMPTION, amount: 400}
+        - {transaction_id: 4, import_id: 2, isin: INF000Z99999, scheme_code: null, row_number: 1, tx_type: PURCHASE, amount: 50}
+        - {transaction_id: 5, import_id: 2, isin: null, scheme_code: null, row_number: 1, tx_type: PURCHASE, amount: 60}
+
+  - name: statement_nav_is_compared_with_amfi_nav
+    model: cas_scheme_check
+    given:
+      - input: source('raw', 'cas_import')
+        rows:
+          - {id: 7, imported_at: "2026-12-20 00:00:00+00", period_to: "2026-12-19"}
+      - input: source('raw', 'cas_scheme')
+        rows:
+          - {id: 1, import_id: 7, isin: INF000A00000, scheme_name: Agrees, valuation_date: "2026-12-19", valuation_nav: 50.1234}
+          - {id: 2, import_id: 7, isin: INF000B00000, scheme_name: Differs, valuation_date: "2026-12-19", valuation_nav: 20.0000}
+          - {id: 3, import_id: 7, isin: INF000C00000, scheme_name: No AMFI NAV that day, valuation_date: "2026-12-19", valuation_nav: 30.0000}
+          - {id: 4, import_id: 7, isin: INF000Z99999, scheme_name: Not in AMFI file, valuation_date: "2026-12-19", valuation_nav: 40.0000}
+      - input: ref('dim_scheme')
+        rows:
+          - {scheme_code: 1, isin_payout_or_growth: INF000A00000}
+          - {scheme_code: 2, isin_payout_or_growth: INF000B00000}
+          - {scheme_code: 3, isin_payout_or_growth: INF000C00000}
+      - input: ref('fct_nav_daily')
+        rows:
+          - {scheme_code: 1, nav_date: "2026-12-19", nav: 50.123400, source: history_api}
+          - {scheme_code: 2, nav_date: "2026-12-19", nav: 20.500000, source: daily_file}
+          - {scheme_code: 3, nav_date: "2026-12-18", nav: 30.000000, source: daily_file}
+    expect:
+      rows:
+        - {cas_scheme_id: 1, scheme_code: 1, statement_nav: 50.1234, amfi_nav: 50.1234, status: match}
+        - {cas_scheme_id: 2, scheme_code: 2, statement_nav: 20.0000, amfi_nav: 20.5, status: mismatch}
+        - {cas_scheme_id: 3, scheme_code: 3, statement_nav: 30.0000, amfi_nav: null, status: no_amfi_nav}
+        - {cas_scheme_id: 4, scheme_code: null, statement_nav: 40.0000, amfi_nav: null, status: unmapped}
+
   - name: daily_file_wins_and_history_fills_the_rest
     model: fct_nav_daily
     given:

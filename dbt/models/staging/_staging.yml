@@ -28,6 +28,14 @@ models:
       - name: nav
         data_tests: [not_null]
 
+  - name: stg_cas_transaction
+    description: One row per CAS transaction across all imports, with its import and scheme.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: tx_date
+        data_tests: [not_null]
+
   - name: stg_history_fetch
     description: One row per loaded history request, with the scheme and dates asked for.
     columns:

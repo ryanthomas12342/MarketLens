@@ -25,6 +25,38 @@ sources:
           - name: nav
             data_tests: [not_null]
 
+      - name: cas_import
+        description: One row per accepted CAS statement. No personal details are stored.
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+
+      - name: cas_scheme
+        description: One row per scheme per folio in an import. The folio is a keyed hash and its last 4 characters.
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: import_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('raw', 'cas_import')
+                    field: id
+
+      - name: cas_transaction
+        description: One row per transaction in a scheme's statement, signed as the statement prints it.
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: cas_scheme_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('raw', 'cas_scheme')
+                    field: id
+
       - name: amfi_file
         description: One row per downloaded AMFI file or history fetch (provenance).
         config:
